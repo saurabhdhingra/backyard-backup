@@ -14,6 +14,8 @@ func NewDatabase(cfg Config) (Database, error) {
 		return NewMySQL(cfg), nil
 	case "mongodb", "mongo":
 		return NewMongoDB(cfg), nil
+	case "redis":
+		return NewRedis(cfg), nil
 	default:
 		return nil, fmt.Errorf("unsupported database type: %s", cfg.Type)
 	}

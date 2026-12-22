@@ -1,15 +1,24 @@
 # Backyard Backup CLI
 
-A versatile command-line utility for backing up databases (PostgreSQL, MySQL, MongoDB, SQLite) to various storage backends (Local, AWS S3) with support for compression, scheduling, and notifications.
+A versatile command-line utility for backing up databases (PostgreSQL, MySQL, SQLite, and the NoSQL stores MongoDB & Redis) to various storage backends (Local, AWS S3) with support for compression, scheduling, and rich Slack notifications.
 
 ## Features
 
--   **Databases**: PostgreSQL, MySQL, MongoDB, SQLite.
+-   **SQL databases**: PostgreSQL, MySQL, SQLite.
+-   **NoSQL databases**: MongoDB, **Redis** 🆕.
 -   **Storage**: Local Filesystem, AWS S3 (with static credentials).
 -   **Compression**: Automatic Gzip compression.
 -   **Scheduling**: Cron-based scheduling for recurring backups.
--   **Notifications**: Slack webhook integration.
+-   **Slack bot notifications** 🆕: rich Block Kit reports (status, database, storage, size,
+    duration, destination) on **both success and failure**.
 -   **Config**: Simple YAML-based configuration.
+
+### Redis (NoSQL) backups
+
+Redis is backed up **logically** over the native protocol — the tool `SCAN`s every key and
+serializes it with `DUMP` (preserving type and TTL) into a portable snapshot. `restore` replays
+them with `RESTORE`, so it works against a **live server** without stopping it or swapping RDB
+files. No external CLI is required for Redis — it uses the `go-redis` client directly.
 
 ## Prerequisites
 
@@ -19,6 +28,7 @@ Ensure you have the command-line tools installed for your database(s):
 -   **MySQL**: `mysqldump`, `mysql`
 -   **MongoDB**: `mongodump`, `mongorestore` (Install: `brew install mongodb-database-tools`)
 -   **SQLite**: `sqlite3`
+-   **Redis**: _none_ — backups use the native protocol via the built-in client.
 
 ## Installation
 
@@ -63,6 +73,17 @@ notify:
   enabled: true
   slack_webhook: "https://hooks.slack.com/..."
 ```
+
+### Slack notifications
+
+1. In your Slack workspace, create an **Incoming Webhook** (Slack App → *Incoming Webhooks* →
+   *Add New Webhook to Workspace*) and copy the URL.
+2. Put it under `notify.slack_webhook` and set `notify.enabled: true`.
+
+Every backup then posts a formatted **Block Kit** report to the channel — it shows as the
+*Backyard Backup* bot (💾) and includes the status, database, storage backend, artifact size,
+duration, and destination. **Failures are reported too**, with the error, so you find out when a
+backup breaks instead of discovering it during a restore.
 
 ## Usage
 

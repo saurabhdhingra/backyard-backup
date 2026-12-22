@@ -26,9 +26,34 @@ var backupCmd = &cobra.Command{
 
 // RunBackup performs the backup operation and returns an error if it fails.
 // This function can be called directly by the scheduler without risk of os.Exit.
-func RunBackup() error {
+func RunBackup() (err error) {
 	fmt.Println("Starting backup...")
 	startTime := time.Now()
+
+	// Tracked for the Slack notification, sent on both success and failure.
+	dbType := AppConfig.Database.Type
+	storageType := AppConfig.Storage.Type
+	var destination string
+	var size int64
+
+	defer func() {
+		if !AppConfig.Notify.Enabled || AppConfig.Notify.SlackWebhook == "" {
+			return
+		}
+		notifier := notify.NewSlackNotifier(AppConfig.Notify.SlackWebhook)
+		res := notify.BackupResult{
+			Success:     err == nil,
+			Database:    dbType,
+			Storage:     storageType,
+			Destination: destination,
+			SizeBytes:   size,
+			Duration:    time.Since(startTime),
+			Err:         err,
+		}
+		if nerr := notifier.NotifyBackup(res); nerr != nil {
+			fmt.Printf("Warning: failed to send Slack notification: %v\n", nerr)
+		}
+	}()
 
 	// 1. Initialize Database
 	dbConfig := db.Config{
@@ -92,25 +117,20 @@ func RunBackup() error {
 		fmt.Printf("Backup compressed to: %s\n", finalPath)
 	}
 
+	// Record the artifact size for the notification.
+	if info, statErr := os.Stat(finalPath); statErr == nil {
+		size = info.Size()
+	}
+
 	// 6. Upload to Storage
 	fmt.Println("Uploading to storage...")
 	remotePath := filepath.Base(finalPath)
+	destination = remotePath
 	if err := store.Upload(finalPath, remotePath); err != nil {
 		return fmt.Errorf("uploading to storage: %w", err)
 	}
 
-	duration := time.Since(startTime)
-	successMsg := fmt.Sprintf("Backup completed successfully in %s", duration)
-	fmt.Println(successMsg)
-
-	if AppConfig.Notify.Enabled && AppConfig.Notify.SlackWebhook != "" {
-		fmt.Println("Sending Slack notification...")
-		if err := notify.SendSlackNotification(AppConfig.Notify.SlackWebhook, successMsg); err != nil {
-			fmt.Printf("Warning: failed to send notification: %v\n", err)
-			// Don't fail the backup just because notification failed
-		}
-	}
-
+	fmt.Printf("Backup completed successfully in %s\n", time.Since(startTime))
 	return nil
 }
 
